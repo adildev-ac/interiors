@@ -1271,8 +1271,10 @@
                         <label class="block text-xs font-medium text-gray-500 uppercase tracking-widest mb-2">Upload Product Image (Required)</label>
                         <div id="admin-product-dropzone" class="border-2 border-dashed border-white/20 rounded-xl p-8 text-center cursor-pointer hover:border-brand-400 hover:bg-brand-500/5 transition-colors relative">
                             <input type="file" id="admin-input-product-files" accept="image/*" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
-                            <i class="fas fa-image text-3xl text-brand-400 mb-3"></i>
+                            <img id="admin-product-preview" src="" alt="Preview" class="hidden max-h-32 mx-auto mb-3 rounded-lg object-cover relative z-0">
+                            <i id="admin-product-dropzone-icon" class="fas fa-image text-3xl text-brand-400 mb-3 relative z-0"></i>
                             <p id="admin-product-dropzone-text" class="text-sm text-gray-400 relative z-0">Drag image here or click to upload</p>
+                            <p class="text-[10px] text-gray-500 mt-1 relative z-0">Supports JPG, PNG, WEBP</p>
                         </div>
                     </div>
                     <div id="upload-product-status-container" class="hidden text-sm text-brand-300 mt-2 text-center bg-brand-500/10 border border-brand-500/20 p-2 rounded-lg">
@@ -1297,6 +1299,14 @@
                     <button id="add-product-btn" class="w-full bg-brand-500 text-white py-3 text-xs uppercase tracking-[0.2em] font-semibold hover:bg-brand-600 transition-colors rounded-xl">
                         <i class="fas fa-plus mr-2"></i> Add Product
                     </button>
+                </div>
+            </div>
+
+            <!-- ── Products Manager ── -->
+            <div class="glass rounded-2xl p-6">
+                <h3 class="text-lg font-serif text-white mb-5 flex items-center gap-2"><i class="fas fa-box-open text-brand-400 text-sm"></i> Manage Products</h3>
+                <div id="admin-products-list" class="space-y-3">
+                    <p class="text-gray-500 text-sm italic">No custom products yet.</p>
                 </div>
             </div>
 
@@ -1802,6 +1812,34 @@
             }
         });
     }
+
+    // ─── Image Upload Preview for Products ───
+    const productFileInput = document.getElementById('admin-input-product-files');
+    const productDropzoneText = document.getElementById('admin-product-dropzone-text');
+    const productPreviewImg = document.getElementById('admin-product-preview');
+    const productDropzoneIcon = document.getElementById('admin-product-dropzone-icon');
+    let productPreviewUrl = null;
+    if (productFileInput) {
+        productFileInput.addEventListener('change', () => {
+            if (productPreviewUrl) {
+                URL.revokeObjectURL(productPreviewUrl);
+                productPreviewUrl = null;
+            }
+            if (productFileInput.files.length > 0) {
+                const file = productFileInput.files[0];
+                productDropzoneText.textContent = file.name;
+                productPreviewUrl = URL.createObjectURL(file);
+                productPreviewImg.src = productPreviewUrl;
+                productPreviewImg.classList.remove('hidden');
+                if (productDropzoneIcon) productDropzoneIcon.classList.add('hidden');
+            } else {
+                productDropzoneText.textContent = 'Drag image here or click to upload';
+                productPreviewImg.src = '';
+                productPreviewImg.classList.add('hidden');
+                if (productDropzoneIcon) productDropzoneIcon.classList.remove('hidden');
+            }
+        });
+    }
     </script>
 
     <!-- ═══════════════════════════════════════════
@@ -1942,6 +1980,36 @@
         });
     }
 
+    function renderAdminProducts(items) {
+        const adminList = document.getElementById('admin-products-list');
+        if (!adminList) return;
+        adminList.innerHTML = '';
+
+        items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+        if (items.length === 0) {
+            adminList.innerHTML = '<p class="text-gray-500 text-sm italic">No custom products yet.</p>';
+            return;
+        }
+
+        items.forEach(item => {
+            const safeTitle = String(item.title ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const safeImg = String(item.imageUrl ?? '').replace(/"/g, '&quot;');
+            const priceFormatted = Number(item.price || 0).toLocaleString('en-IN');
+            adminList.innerHTML += `
+            <div class="flex items-center gap-3 p-3 bg-white/5 rounded-xl">
+                <img src="${safeImg}" alt="${safeTitle}" class="w-12 h-12 rounded-lg object-cover flex-shrink-0">
+                <div class="flex-1 min-w-0">
+                    <p class="text-white text-sm font-medium truncate">${safeTitle}</p>
+                    <p class="text-gray-500 text-xs truncate">₹${priceFormatted}</p>
+                </div>
+                <button onclick="window.confirmDeleteProduct('${item.id}', this)" data-confirm="false" class="text-gray-500 hover:text-red-400 transition-colors flex-shrink-0">
+                    <i class="fas fa-trash-alt text-sm"></i>
+                </button>
+            </div>`;
+        });
+    }
+
     function renderReferrals(items) {
         const list = document.getElementById('admin-referrals-list');
         list.innerHTML = '';
@@ -1991,10 +2059,18 @@
         const stored = localStorage.getItem('shanta_referrals');
         return stored ? JSON.parse(stored) : [];
     }
+    function getLocalProducts() {
+        const stored = localStorage.getItem('shanta_products');
+        return stored ? JSON.parse(stored) : [];
+    }
+    function setLocalProducts(items) {
+        localStorage.setItem('shanta_products', JSON.stringify(items));
+    }
 
     function initLocalData() {
         applyConfig(getLocalConfig());
         renderPortfolio(getLocalPortfolio());
+        renderAdminProducts(getLocalProducts());
         renderReferrals(getLocalReferrals());
     }
 
@@ -2022,6 +2098,13 @@
             const items = [];
             snap.forEach(d => items.push({ id: d.id, ...d.data() }));
             renderPortfolio(items);
+        });
+
+        const productsCol = fb.collection(fb.db, 'artifacts', fb.appId, 'public', 'data', 'products');
+        fb.onSnapshot(productsCol, (snap) => {
+            const items = [];
+            snap.forEach(d => items.push({ id: d.id, ...d.data() }));
+            renderAdminProducts(items);
         });
 
         const referralsCol = fb.collection(fb.db, 'artifacts', fb.appId, 'public', 'data', 'referrals');
@@ -2054,6 +2137,29 @@
                 btn.dataset.confirm = 'false';
                 btn.innerHTML = '<i class="fas fa-trash-alt text-sm"></i>';
                 btn.classList.remove('!bg-orange-500');
+            }, 3000);
+        }
+    };
+
+    // Delete product item
+    window.confirmDeleteProduct = async (id, btn) => {
+        if (btn.dataset.confirm === 'true') {
+            if (useFirebase) {
+                const fb = window._fb;
+                await fb.deleteDoc(fb.doc(fb.db, 'artifacts', fb.appId, 'public', 'data', 'products', id));
+            } else {
+                const items = getLocalProducts().filter(i => i.id !== id);
+                setLocalProducts(items);
+                renderAdminProducts(items);
+            }
+        } else {
+            btn.dataset.confirm = 'true';
+            btn.innerHTML = '<i class="fas fa-check text-sm"></i>';
+            btn.classList.add('text-orange-400');
+            setTimeout(() => {
+                btn.dataset.confirm = 'false';
+                btn.innerHTML = '<i class="fas fa-trash-alt text-sm"></i>';
+                btn.classList.remove('text-orange-400');
             }, 3000);
         }
     };
@@ -2222,6 +2328,104 @@
             btn.disabled = false;
         }, 3000);
     });
+
+    // Add product item (ImgBB Upload)
+    const addProductBtn = document.getElementById('add-product-btn');
+    if (addProductBtn) {
+        addProductBtn.addEventListener('click', async () => {
+            const productInput = document.getElementById('admin-input-product-files');
+            const titleInput = document.getElementById('admin-input-product-title');
+            const priceInput = document.getElementById('admin-input-product-price');
+            const model3dInput = document.getElementById('admin-input-product-3d');
+            const status = document.getElementById('upload-product-status-container');
+
+            const title = titleInput.value.trim();
+            const price = priceInput.value.trim();
+            const model3d = model3dInput.value.trim();
+
+            if (!productInput || productInput.files.length === 0 || !title || !price) {
+                const orig = addProductBtn.innerHTML;
+                addProductBtn.innerHTML = '<i class="fas fa-exclamation-triangle mr-2"></i> Image, Title & Price Required';
+                addProductBtn.classList.replace('bg-brand-500', 'bg-red-500');
+                setTimeout(() => {
+                    addProductBtn.innerHTML = orig;
+                    addProductBtn.classList.replace('bg-red-500', 'bg-brand-500');
+                }, 2500);
+                return;
+            }
+
+            const setStatus = (text, variant) => {
+                status.textContent = text;
+                status.classList.remove(
+                    'hidden',
+                    'text-brand-300', 'bg-brand-500/10', 'border-brand-500/20',
+                    'text-green-400', 'bg-green-500/10', 'border-green-500/20',
+                    'text-red-400', 'bg-red-500/10', 'border-red-500/20'
+                );
+                if (variant === 'success') {
+                    status.classList.add('text-green-400', 'bg-green-500/10', 'border-green-500/20');
+                } else if (variant === 'error') {
+                    status.classList.add('text-red-400', 'bg-red-500/10', 'border-red-500/20');
+                } else {
+                    status.classList.add('text-brand-300', 'bg-brand-500/10', 'border-brand-500/20');
+                }
+            };
+
+            addProductBtn.disabled = true;
+            addProductBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Processing...';
+            setStatus('Uploading image...', 'info');
+
+            const file = productInput.files[0];
+            const formData = new FormData();
+            formData.append('image', file);
+
+            try {
+                const res = await fetch('https://api.imgbb.com/1/upload?key=5b350073a427b815146376e7993e6cd7', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await res.json();
+
+                if (!res.ok || !data || !data.success) {
+                    const msg = data?.error?.message || `Image host returned HTTP ${res.status}`;
+                    throw new Error(msg);
+                }
+
+                const imgUrl = data.data.url;
+                const productDoc = { imageUrl: imgUrl, title, price, model3d, createdAt: Date.now() };
+
+                if (useFirebase && window._fb) {
+                    const fb = window._fb;
+                    await fb.addDoc(fb.collection(fb.db, 'artifacts', fb.appId, 'public', 'data', 'products'), productDoc);
+                } else {
+                    const items = getLocalProducts();
+                    items.push({ id: 'prod_' + Date.now(), ...productDoc });
+                    setLocalProducts(items);
+                    renderAdminProducts(items);
+                }
+
+                setStatus('Product added successfully!', 'success');
+                setTimeout(() => {
+                    status.classList.add('hidden');
+                    productInput.value = '';
+                    document.getElementById('admin-product-dropzone-text').textContent = 'Drag image here or click to upload';
+                    const previewImg = document.getElementById('admin-product-preview');
+                    const dropIcon = document.getElementById('admin-product-dropzone-icon');
+                    if (previewImg) { previewImg.src = ''; previewImg.classList.add('hidden'); }
+                    if (dropIcon) dropIcon.classList.remove('hidden');
+                    titleInput.value = '';
+                    priceInput.value = '';
+                    model3dInput.value = '';
+                }, 2500);
+            } catch (e) {
+                console.error('Product upload failed:', e);
+                setStatus('Upload failed: ' + (e.message || 'Check console/network.'), 'error');
+            } finally {
+                addProductBtn.innerHTML = '<i class="fas fa-plus mr-2"></i> Add Product';
+                addProductBtn.disabled = false;
+            }
+        });
+    }
 
     // ── Init ───
     initFirebase();

@@ -233,6 +233,9 @@
                 mediaContent = `<img src="${item.imageUrl}" alt="${item.title}" class="w-full h-[350px] object-cover rounded-t-2xl transition-transform duration-700 hover:scale-105">`;
             }
 
+            const safeTitle = String(item.title ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const safePrice = String(priceFormatted).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+
             grid.innerHTML += `
             <div class="bg-ash rounded-2xl overflow-hidden shadow-2xl reveal active flex flex-col" style="transition-delay: ${delay}ms;">
                 <div class="relative w-full h-[350px] overflow-hidden bg-carbon/50 flex-shrink-0">
@@ -242,12 +245,12 @@
                 <div class="p-6 flex-grow flex flex-col justify-between border-t border-white/5">
                     <div class="mb-6">
                         <div class="flex justify-between items-start gap-4 mb-2">
-                            <h3 class="text-xl font-serif text-white">${item.title}</h3>
+                            <h3 class="text-xl font-serif text-white">${safeTitle}</h3>
                             <span class="text-brand-400 font-semibold whitespace-nowrap">₹${priceFormatted}</span>
                         </div>
                     </div>
                     
-                    <button onclick="buyOnWhatsApp('${item.title.replace(/'/g, "\'")}', '${priceFormatted}')" class="w-full bg-[#25D366]/10 hover:bg-[#25D366]/20 text-[#25D366] border border-[#25D366]/30 py-3.5 rounded-xl uppercase tracking-widest text-xs font-semibold transition-colors flex justify-center items-center gap-2">
+                    <button data-title="${safeTitle}" data-price="${safePrice}" onclick="buyOnWhatsApp(this.dataset.title, this.dataset.price)" class="w-full bg-[#25D366]/10 hover:bg-[#25D366]/20 text-[#25D366] border border-[#25D366]/30 py-3.5 rounded-xl uppercase tracking-widest text-xs font-semibold transition-colors flex justify-center items-center gap-2">
                         <i class="fab fa-whatsapp text-lg"></i> Inquire via WhatsApp
                     </button>
                 </div>
